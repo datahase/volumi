@@ -34,6 +34,10 @@ func guidedParent(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Model a private home even on hosts with umask 002.
+	if err := os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
 	return home
 }
 func TestGuidedInventory(t *testing.T) {
@@ -277,5 +281,30 @@ func TestGuidedPairRefusesRedirection(t *testing.T) {
 	live := runtimeInfo{Endpoint: "https://" + p.address(), Private: &guidedIdentity{p.name, p.peer.IP.String(), strings.Repeat("a", 64), time.Now().Add(time.Hour)}}
 	if err := p.announce(io.Discard, live, live.Private.Fingerprint, live.Private.Expiry); err == nil || !strings.Contains(err.Error(), "unsafe storage path") {
 		t.Fatal("unsafe path accepted")
+	}
+}
+
+func TestGuidedDefaultAndServiceWarning(t *testing.T) {
+	home := guidedParent(t)
+	system := filepath.Join(home, ".config", "systemd")
+	if err := os.MkdirAll(system, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(system, 0775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(home, "Volumi"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	ui := guidedUI{bufio.NewScanner(strings.NewReader("2\n\n\n\n2\nCREATE\n")), &out, false, guidedFake}
+	if err := ui.run(nil, true, home); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Volumi-2") || !strings.Contains(out.String(), "0775") || strings.Contains(out.String(), "Early release") {
+		t.Fatal(out.String())
+	}
+	if info, err := os.Stat(system); err != nil || info.Mode().Perm() != 0775 {
+		t.Fatal("setup changed permissions")
 	}
 }

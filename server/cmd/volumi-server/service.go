@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -167,7 +168,14 @@ func (r serviceRecord) describe(now time.Time) string {
 	return fmt.Sprintf("%s  %s\nSHA-256 %s\nExpires %s\n", r.Spec.Name, r.Spec.Listen, hash(string(r.Certificate)), expires)
 }
 func secureParents(home string, create bool) error {
-	if !filepath.IsAbs(home) || home == "/" {
+	return checkParents(home, create, false, nil)
+}
+
+// Preflight allows missing directories. Only interactive installation may
+// offer to tighten an existing systemd folder, one open descriptor at a time.
+func checkParents(home string, create, preview bool, approve func(string) bool) error {
+
+	if !filepath.IsAbs(home) || home == "/" || filepath.Clean(home) != home {
 		return errUnsafe
 	}
 	for _, d := range []string{home, filepath.Join(home, ".config"), filepath.Join(home, ".config", "systemd"), filepath.Join(home, ".config", "systemd", "user"), filepath.Join(home, ".config", "volumi-server")} {
@@ -181,11 +189,49 @@ func secureParents(home string, create bool) error {
 			}
 		}
 		i, e := os.Lstat(d)
-		if e != nil || !i.IsDir() || i.Mode().Perm()&0022 != 0 || i.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
-			return errUnsafe
+		if preview && d != home && errors.Is(e, os.ErrNotExist) {
+			continue
 		}
+		if e != nil {
+			return fmt.Errorf("check service folder %q: %w", d, e)
+		}
+		if !i.IsDir() || i.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+			return fmt.Errorf("%q must be a directory owned by you, without symbolic links", d)
+		}
+		mode := i.Mode().Perm()
+		if d == filepath.Join(home, ".config", "volumi-server") && mode != 0700 {
+			return fmt.Errorf("private service folder %q has mode %04o. Check its contents and restrict access to 0700", d, mode)
+		}
+		if mode&0022 == 0 {
+			continue
+		}
+		system := filepath.Join(home, ".config", "systemd")
+		eligible := (d == system || d == filepath.Join(system, "user")) && i.Mode() == os.ModeDir|0775
+		if eligible && approve != nil && approve(d) {
+			fd, err := syscall.Open(d, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+			if err != nil {
+				return err
+			}
+			file := os.NewFile(uintptr(fd), d)
+			current, err := file.Stat()
+			if err != nil || !os.SameFile(i, current) || current.Mode() != i.Mode() || current.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
+				file.Close()
+				return fmt.Errorf("folder changed during approval: %q. Retry installation", d)
+			}
+			err = file.Chmod(0755)
+			file.Close()
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		hint := ""
+		if eligible {
+			hint = " Run service install interactively to review this change."
+		}
+		return fmt.Errorf("%q has mode %04o. Other users could change your service.%s If this folder is private to you, review its contents and run:\nchmod go-w -- %s", d, mode, hint, guidedQuote(d))
 	}
-	return directory(filepath.Join(home, ".config", "volumi-server"))
+	return nil
 }
 
 // Never replace an existing unit, identity, or configuration. An interrupted
@@ -455,7 +501,7 @@ func serviceCommand(args []string) error {
 	if e != nil {
 		return e
 	}
-	f := serviceFiles{home, exe}.adopt(programs(exe))
+	f := serviceFiles{home, exe}
 	action := args[0]
 	if action == "install" {
 		flags := flag.NewFlagSet("service install", flag.ContinueOnError)
@@ -478,6 +524,18 @@ func serviceCommand(args []string) error {
 		if _, e = s.store(); e != nil {
 			return e
 		}
+		var approve func(string) bool
+		if !*dry && guidedTTY(os.Stdin) && guidedTTY(os.Stderr) {
+			scanner := bufio.NewScanner(os.Stdin)
+			approve = func(d string) bool {
+				fmt.Fprintf(os.Stderr, "\n%q allows group writes (0775). Check that you trust its contents.\nRemove group write access on this folder only (0755)? Type YES to allow [no]: ", d)
+				return scanner.Scan() && scanner.Text() == "YES"
+			}
+		}
+		if e = checkParents(home, false, true, approve); e != nil {
+			return e
+		}
+		f = f.adopt(programs(exe))
 		unit, e := f.render()
 		if e != nil {
 			return e
@@ -495,6 +553,10 @@ func serviceCommand(args []string) error {
 	if len(args) != 1 {
 		return errors.New(serviceUsage)
 	}
+	if e = secureParents(home, false); e != nil {
+		return e
+	}
+	f = f.adopt(programs(exe))
 	r, e := f.load()
 	if e != nil {
 		return e

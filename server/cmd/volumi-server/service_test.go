@@ -26,7 +26,7 @@ func TestServiceInstallIsolated(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	f := serviceFiles{t.TempDir(), "/opt/volumi/bin/volumi-server"}
+	f := serviceFiles{guidedParent(t), "/opt/volumi/bin/volumi-server"}
 	s := serviceSpec{real, "", identityAddress, identityPeer, "Desk"}
 	if e = f.install(s); e != nil {
 		t.Fatal(e)
@@ -74,7 +74,7 @@ func TestServiceRenewAndRollback(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	f := serviceFiles{t.TempDir(), "/opt/volumi/bin/volumi-server"}
+	f := serviceFiles{guidedParent(t), "/opt/volumi/bin/volumi-server"}
 	if e = f.install(serviceSpec{real, "", identityAddress, identityPeer, "Desk"}); e != nil {
 		t.Fatal(e)
 	}
@@ -127,7 +127,7 @@ func TestServiceBoundaries(t *testing.T) {
 			t.Fatal("unsafe command")
 		}
 	}
-	home := t.TempDir()
+	home := guidedParent(t)
 	if e := os.Symlink(t.TempDir(), filepath.Join(home, ".config")); e != nil {
 		t.Fatal(e)
 	}
@@ -261,5 +261,70 @@ func TestServiceExpiredCertificate(t *testing.T) {
 	}
 	if text := r.describe(time.Now()); !strings.Contains(text, "expired") {
 		t.Fatal(text)
+	}
+}
+
+func TestServiceParentPreflight(t *testing.T) {
+	home := guidedParent(t)
+	check := func(approve func(string) bool) error { return checkParents(home, false, true, approve) }
+	if err := check(nil); err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(home, ".config", "systemd")
+	child := filepath.Join(base, "user")
+	if _, err := os.Stat(filepath.Dir(base)); !os.IsNotExist(err) {
+		t.Fatal("preview created config")
+	}
+	if err := os.MkdirAll(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{base, child} {
+		if err := os.Chmod(d, 0775); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fn := range []func(string) bool{nil, func(string) bool { return false }} {
+		if err := check(fn); err == nil || !strings.Contains(err.Error(), base) || !strings.Contains(err.Error(), "0775") {
+			t.Fatal(err)
+		}
+		for _, d := range []string{base, child} {
+			if i, err := os.Stat(d); err != nil || i.Mode().Perm() != 0775 {
+				t.Fatal("changed without consent")
+			}
+		}
+	}
+	var asked []string
+	if err := check(func(d string) bool { asked = append(asked, d); return true }); err != nil || len(asked) != 2 || asked[0] != base || asked[1] != child {
+		t.Fatal(asked, err)
+	}
+	if err := check(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "volumi-server")); !os.IsNotExist(err) {
+		t.Fatal("created private folder")
+	}
+	if err := os.Chmod(child, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if check(func(string) bool { t.Fatal("offered world writable repair"); return true }) == nil {
+		t.Fatal("world writable")
+	}
+	if err := os.Rename(child, child+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(child+".saved", child); err != nil {
+		t.Fatal(err)
+	}
+	if check(nil) == nil {
+		t.Fatal("accepted link")
+	}
+}
+
+func TestServiceRejectsForeignOwner(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("requires regular user")
+	}
+	if err := checkParents("/usr", false, true, nil); err == nil || !strings.Contains(err.Error(), "owned by you") {
+		t.Fatal(err)
 	}
 }

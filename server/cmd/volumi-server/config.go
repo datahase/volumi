@@ -19,7 +19,7 @@ import (
 	"volumi.local/server/drive"
 )
 
-const version = "0.1.0"
+const version = "0.1.1"
 const defaultQuota = 5 << 30
 const maxDevices = 32
 

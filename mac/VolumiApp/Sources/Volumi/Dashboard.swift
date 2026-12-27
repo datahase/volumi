@@ -8,6 +8,35 @@ struct Dashboard: View {
   @Environment(\.colorSchemeContrast) private var systemContrast
   private var theme: DriveTheme { DriveTheme(scheme, contrast) }
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @State private var copyFeedback: UUID?
+  private var canCopy: Bool {
+    model.ready && model.mountPath != nil && !model.ejected && !model.busy
+  }
+
+  private func copyFolder(command: Bool) {
+    guard canCopy, let root = model.mountPath else { return }
+    let folder = model.directory
+    let engine = model.engine
+    model.perform {
+      let path = try await model.helpers.folderPath(root: root, directory: folder)
+      guard model.ready, !model.ejected, model.engine === engine,
+            model.mountPath?.utf8.elementsEqual(root.utf8) == true,
+            model.directory.utf8.elementsEqual(folder.utf8) else { throw HelperError.notMounted }
+      let board = NSPasteboard.general
+      board.clearContents()
+      guard board.setString(command ? MountedFolder.command(path) : path, forType: .string) else {
+        model.error = "Could not copy to the clipboard."
+        return
+      }
+      let token = UUID()
+      copyFeedback = token
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(1.6))
+        if copyFeedback == token { copyFeedback = nil }
+      }
+    }
+  }
+
   @State private var retryID: String?
   @State private var mountConfirmation = false
   @State private var developerConfirmation = false
@@ -923,7 +952,18 @@ struct Dashboard: View {
                 .font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 6)
-
+            Button(copyFeedback == nil ? "Copy Path" : "Copied",
+                   systemImage: copyFeedback == nil ? "doc.on.doc" : "checkmark") {
+              copyFolder(command: false)
+            }
+            .controlSize(.small)
+            .contextMenu {
+              Button("Copy cd Command") { copyFolder(command: true) }
+            }
+            .disabled(!canCopy)
+            .help(canCopy ? "Copy this folder's Finder path. Right-click for a cd command." : "Mount the drive and wait for it to be ready to copy a path.")
+            .accessibilityHint(canCopy ? "Copies the current folder's absolute path" : "Requires a verified Finder mount")
+            .onChange(of: model.directory) { copyFeedback = nil }
           }.padding(.horizontal, 16).padding(.vertical, 12)
             .background(scheme == .dark ? DriveTheme.ink : DriveTheme.paper)
           if let problem = model.shownMountProblem {

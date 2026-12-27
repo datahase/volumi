@@ -4,7 +4,13 @@ For the first installation, follow the [quick start](../README.md#quick-start). 
 
 **Contents:** [Background service](#run-the-server-in-the-background) · [Commands](#commands) · [Remove a volume](#remove-a-volume) · [Update](#update) · [Uninstall](#uninstall) · [Limits](#limits) · [Troubleshooting](#troubleshooting) · [Downloads](#check-a-download)
 
+In the Mac app, **Copy Path** copies the current folder's absolute Finder path while the drive is mounted. Right-click the button for **Copy cd Command**. Paste that command into Terminal to open the folder there.
+
 ## Run the server in the background
+
+Setup suggests `~/Volumi` on Linux and adds a number if the folder already exists. Choose a new folder. To check service permissions without changing anything, append `--dry-run` to the install command below.
+
+If your own systemd folders allow group writes (0775), interactive installation asks before removing group write access (0755) from each one. Review the contents first. Type `YES` only if you trust them and nobody else needs write access. Press Return to decline. Volumi never changes subfolders recursively.
 
 The server that `volumi setup` starts is for a first try. It stops when you close its terminal, and its identity expires after two hours. For daily use, install the service for the drive you created.
 

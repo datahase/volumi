@@ -1,17 +1,16 @@
 class Volumi < Formula
   desc "Private storage server for your Mac"
   homepage "https://volumi.dev/"
-  version "0.1.0"
+  version "0.1.1"
   license "MIT"
-  revision 1
 
   # Homebrew reads this on a Mac too, so the addresses cannot be inside on_linux.
   if Hardware::CPU.intel?
-    url "https://assets.volumi.dev/releases/0.1.0/r119/volumi-server-0.1.0-linux-amd64.tar.gz"
-    sha256 "d933ed5e9d9a0d2f89b8d059dbe1cdd2a56632e54c4fcdfce27073af3eceadac"
+    url "https://assets.volumi.dev/releases/0.1.1/linux1/volumi-server-0.1.1-linux-amd64.tar.gz"
+    sha256 "336f22589eefc76bc9ca71109ddc406db920f6131830b146726811855ef81794"
   else
-    url "https://assets.volumi.dev/releases/0.1.0/r119/volumi-server-0.1.0-linux-arm64.tar.gz"
-    sha256 "171483c1603673efd783837c6409ec81f6ee22d5f39ade2ae52bc78a7d4a029c"
+    url "https://assets.volumi.dev/releases/0.1.1/linux1/volumi-server-0.1.1-linux-arm64.tar.gz"
+    sha256 "7674de37f070339f89e8f472cec7b539e86106a197920683057ae47f1c600aeb"
   end
 
   depends_on :linux

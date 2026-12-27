@@ -55,7 +55,7 @@ func (ui guidedUI) heading() {
 		}
 	}
 	fmt.Fprintln(ui.out, "Volumi Server  /  Private storage")
-	fmt.Fprintln(ui.out, "Early release. Keep another copy of every file you put on this drive.")
+	fmt.Fprintln(ui.out, "Keep another copy of every file you put on this drive.")
 }
 
 func (ui guidedUI) ask(label string) (string, error) {
@@ -195,11 +195,11 @@ func programs(exe string) (paths []string) {
 }
 
 func (p guidedPlan) serviceHint(w io.Writer) {
-	fmt.Fprintln(w, "Background setup is optional. No service has been installed or started.")
-	fmt.Fprintln(w, "Preview the install command by adding --dry-run. Only run these commands separately if you approve a user service:")
+	fmt.Fprintln(w, "\nBackground service (optional)\n No service has been installed or started.")
+	fmt.Fprint(w, "Add --dry-run to check the installation first.\nRun each command separately to install and start the service.\n\n")
 	fmt.Fprintf(w, "%[1]s service install --data-dir %[2]s --listen %[3]s --peer %[4]s --name %[5]s\n%[1]s service start\n",
 		self(), guidedQuote(p.root), p.address(), p.peer.IP, guidedQuote(p.name))
-	fmt.Fprintf(w, "Once started: %s pair short --data-dir %s\n", self(), guidedQuote(p.root))
+	fmt.Fprintf(w, "\nOnce started, pair your Mac:\n\n%s pair short --data-dir %s\n", self(), guidedQuote(p.root))
 }
 
 func guidedSetup(args []string) error {
@@ -289,12 +289,12 @@ func (ui guidedUI) run(args []string, tty bool, home string) error {
 	if err := guidedName(p.name); err != nil {
 		return err
 	}
-	defaultRoot := filepath.Join(home, "volumi-test-drive")
+	defaultRoot := filepath.Join(home, "Volumi")
 	for i := 2; i < 100; i++ {
 		if _, err := os.Lstat(defaultRoot); err != nil {
 			break
 		}
-		defaultRoot = filepath.Join(home, fmt.Sprintf("volumi-test-drive-%d", i))
+		defaultRoot = filepath.Join(home, fmt.Sprintf("Volumi-%d", i))
 	}
 	if p.root == "" && tty {
 		if err := ui.choose(fmt.Sprintf("\n3  New storage folder [%q]: ", defaultRoot), func(value string) error {
@@ -336,7 +336,7 @@ func (ui guidedUI) run(args []string, tty bool, home string) error {
 	if *dry {
 		return nil
 	}
-	fmt.Fprintln(ui.out, "\n5  Choose how to start\n   1. Create the drive and run in this terminal\n   2. Create the drive only and show optional user service commands")
+	fmt.Fprint(ui.out, "\n5  Choose how to start\n\n   1. Create the drive and run in this terminal\n   2. Create the drive only. Show how to run it in the background.\n\n")
 	choice, err := ui.ask("Select 1 or 2, or press Return to cancel: ")
 	if err != nil {
 		return err
@@ -345,7 +345,7 @@ func (ui guidedUI) run(args []string, tty bool, home string) error {
 		fmt.Fprintln(ui.out, "Cancelled. No changes made.")
 		return nil
 	}
-	confirm, err := ui.ask("Type CREATE to confirm this new folder: ")
+	confirm, err := ui.ask("\nType CREATE to confirm this new folder: ")
 	if err != nil {
 		return err
 	}
@@ -375,6 +375,9 @@ func (ui guidedUI) run(args []string, tty bool, home string) error {
 	}
 	fmt.Fprintf(ui.out, "Created %q. Check it at any time with:\n%s status --data-dir %s\n", p.root, self(), guidedQuote(p.root))
 	if choice == "2" {
+		if err := checkParents(home, false, true, nil); err != nil {
+			fmt.Fprintf(ui.out, "\nBefore installing the background service:\n%v\n", err)
+		}
 		p.serviceHint(ui.out)
 		return nil
 	}

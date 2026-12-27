@@ -569,6 +569,13 @@ actor LocalHelpers {
         return url
     }
 
+    func folderPath(root: String, directory: String) throws -> String {
+        guard let mounted, mounted.path.utf8.elementsEqual(root.utf8), try mountHealth(),
+              let path = MountedFolder.path(root: root, directory: directory, source: mounted.source),
+              try mountHealth() else { throw HelperError.notMounted }
+        return path
+    }
+
     func mountHealth() throws -> Bool {
         guard let mounted else { return false }
         guard let current = try source(at: mounted.path) else { return false }

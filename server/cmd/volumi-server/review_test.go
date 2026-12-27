@@ -41,7 +41,7 @@ func TestServiceIdentityRereadUnderLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serviceFiles{t.TempDir(), "/opt/volumi/bin/volumi-server"}
+	f := serviceFiles{guidedParent(t), "/opt/volumi/bin/volumi-server"}
 	if err = f.install(serviceSpec{real, "", identityAddress, identityPeer, "Desk"}); err != nil {
 		t.Fatal(err)
 	}

@@ -169,7 +169,7 @@ func TestServiceOfRemovedDriveStopsCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serviceFiles{t.TempDir(), "/opt/volumi/bin/volumi"}
+	f := serviceFiles{guidedParent(t), "/opt/volumi/bin/volumi"}
 	spec := serviceSpec{root, "", identityAddress, identityPeer, "Desk"}
 	if err := f.install(spec); err != nil {
 		t.Fatal(err)
