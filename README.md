@@ -6,7 +6,7 @@
 
 **Use the storage on your own Linux computer as a drive on your Mac.**
 
-[**Get Volumi v0.1.0**](https://github.com/datahase/volumi/releases/latest) · [Website](https://volumi.dev/) · [Guide](docs/GUIDE.md) · [Get help](https://github.com/datahase/volumi/issues)
+[**Download for Mac**](https://github.com/datahase/volumi/releases/latest) · [Website](https://volumi.dev/) · [Guide](docs/GUIDE.md) · [Get help](https://github.com/datahase/volumi/issues)
 
 </div>
 
@@ -119,4 +119,4 @@ See [troubleshooting](docs/GUIDE.md#troubleshooting) or [open an issue](https://
 - [Security](SECURITY.md): report a problem in private
 - [Release notes](https://github.com/datahase/volumi/releases)
 
-Volumi is open source under the [MIT licence](LICENSE). It includes [third-party software](packaging/THIRD_PARTY_NOTICES.txt).
+The Mac app, the Linux server and the command line tool are open source under the [MIT licence](LICENSE), copyright 2026 Datahase Dev Private Limited. It includes [third-party software](packaging/THIRD_PARTY_NOTICES.txt).
