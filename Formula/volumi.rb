@@ -3,16 +3,17 @@ class Volumi < Formula
   homepage "https://volumi.dev/"
   version "0.1.0"
   license "MIT"
+  revision 1
 
   depends_on :linux
 
   on_linux do
     if Hardware::CPU.intel?
-      url "https://assets.volumi.dev/releases/0.1.0/r118/volumi-server-0.1.0-linux-amd64.tar.gz"
-      sha256 "acf5c2e3e9caf94491bddd4d4d03053dfc3149b85273153cf6075c12afb6163b"
+      url "https://assets.volumi.dev/releases/0.1.0/r119/volumi-server-0.1.0-linux-amd64.tar.gz"
+      sha256 "d933ed5e9d9a0d2f89b8d059dbe1cdd2a56632e54c4fcdfce27073af3eceadac"
     else
-      url "https://assets.volumi.dev/releases/0.1.0/r118/volumi-server-0.1.0-linux-arm64.tar.gz"
-      sha256 "ea06d0ad7182ddec4e9972f6b61aabace257b03da758e38310e62ab2d95f904a"
+      url "https://assets.volumi.dev/releases/0.1.0/r119/volumi-server-0.1.0-linux-arm64.tar.gz"
+      sha256 "171483c1603673efd783837c6409ec81f6ee22d5f39ade2ae52bc78a7d4a029c"
     end
   end
 

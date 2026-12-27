@@ -20,7 +20,7 @@
 
 ### 1. Install the Mac app
 
-[Download Volumi for Mac](https://assets.volumi.dev/releases/0.1.0/r117/Volumi-0.1.0.dmg).
+[Download Volumi for Mac](https://assets.volumi.dev/releases/0.1.0/r120/Volumi-0.1.0.dmg).
 
 Open the file and drag Volumi to Applications.
 
