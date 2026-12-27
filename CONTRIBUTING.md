@@ -1,6 +1,14 @@
 # Contributing
 
-Bug reports and pull requests are welcome in the [issues](https://github.com/datahase/volumi/issues). For a larger change, open an issue first. By contributing you agree that your work is under the [MIT licence](LICENSE).
+Everyone is welcome to report problems, suggest features and send changes.
+
+- **Problem or idea:** [open an issue](https://github.com/datahase/volumi/issues/new/choose). Say what you did, what you expected and what happened, with the versions of Volumi, macOS and Linux.
+- **Security problem:** [report it in private](https://github.com/datahase/volumi/security/advisories/new). See [SECURITY.md](SECURITY.md).
+- **Change:** fork the repository, work on a branch, run the tests below and open a pull request. For a larger change, open an issue first, so nobody works in vain.
+
+Issues and pull requests are public. Leave out pairing codes, fingerprints, tokens, addresses, personal folder names and your files.
+
+By contributing you agree that your work is under the [MIT licence](LICENSE).
 
 ## What you need
 
@@ -34,7 +42,7 @@ swift test --package-path mac/VolumiCore
 python3 scripts/check-local.py     # after build-local.sh: app code and server together
 ```
 
-The tests use temporary folders. Without `-short` the server tests take much longer.
+The tests use temporary folders. Keep at least 20 GB free, because the server refuses to write on a nearly full disk and some tests then fail. Without `-short` the server tests take much longer.
 
 ## Rules
 

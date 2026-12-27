@@ -111,12 +111,21 @@ Not in this version, so choose a size limit with room to spare. A drive also tak
 **Something does not work.**
 See [troubleshooting](docs/GUIDE.md#troubleshooting) or [open an issue](https://github.com/datahase/volumi/issues). Issues are public, so leave out codes, fingerprints and addresses.
 
+## Contributing
+
+Anyone can help. You do not need permission to start.
+
+- **Found a problem or have an idea?** [Open an issue](https://github.com/datahase/volumi/issues/new/choose).
+- **Want to change the code?** Fork the repository, make your change and open a pull request.
+- **Found a security problem?** [Report it in private](https://github.com/datahase/volumi/security/advisories/new), not in an issue.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to build and test the Mac app and the server.
+
 ## More
 
 - [Guide](docs/GUIDE.md): commands, updates, uninstall and limits
 - [Architecture](docs/ARCHITECTURE.md): how the app and the server work
-- [Contributing](CONTRIBUTING.md): build Volumi yourself
 - [Security](SECURITY.md): report a problem in private
 - [Release notes](https://github.com/datahase/volumi/releases)
 
-The Mac app, the Linux server and the command line tool are open source under the [MIT licence](LICENSE), copyright 2026 Datahase Dev Private Limited. It includes [third-party software](packaging/THIRD_PARTY_NOTICES.txt).
+The Mac app, the Linux server and the command line tool are open source under the [MIT licence](LICENSE), copyright 2026 Datahase Dev Private Limited. They include [third-party software](packaging/THIRD_PARTY_NOTICES.txt).
