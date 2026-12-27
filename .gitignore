@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.pyc
+.build/
+.local-build/
+.local-tests/
+*.app/
+*.dmg
+*.tar.gz
+xcuserdata/
+.env*
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
