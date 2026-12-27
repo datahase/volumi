@@ -26,7 +26,7 @@ Open the file and drag Volumi to Applications.
 
 ### 2. Set up your Linux computer
 
-Open a terminal on the Linux computer.
+Run these commands **on the Linux computer, not on your Mac**. To reach it from the Mac, open Terminal and type `ssh YOU@LINUX-COMPUTER` first.
 
 Tell Homebrew where to find Volumi:
 

@@ -104,6 +104,7 @@ On the Mac, quit Volumi and move it from Applications to the Trash.
 | What you see | What to do |
 | --- | --- |
 | `Refusing to load formula … from untrusted tap` | Use the full name, `brew install datahase/volumi/volumi`. |
+| `Linux is required for this software` | You are on the Mac. Run the command on the Linux computer, for example after `ssh YOU@LINUX-COMPUTER`. |
 | `No available formula with the name "datahase/volumi/volumi"` | Run the `brew tap` line from the [quick start](../README.md#quick-start) first. |
 | `no online Mac found` | Turn on Tailscale on the Mac and check that both computers are in the same network. |
 | `run setup as a regular user without sudo` | Run the command again without `sudo`. |
