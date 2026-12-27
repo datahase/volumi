@@ -230,6 +230,7 @@ extension LocalHelpers {
             SavedStorage(name: "Renewal", endpoint: address, leafSHA256: String(repeating: pin, count: 64), workspace: device.workspace)
         }
         try saveStorage(entry("a"))
+        try DeviceStore.save(device, endpoint: entry("a").login)
         do { try saveStorage(entry("b")); throw HelperError.invalid } catch HelperError.mountTrust {}
         var journal = try cache(endpoint: address + "#a", device: device, budget: 64)
         let change = UUID().uuidString
@@ -244,7 +245,118 @@ extension LocalHelpers {
         guard try journal.status().endpoint == address + "#b" else { throw HelperError.invalid }
         try journal.close()
         try saveStorage(entry("b"), renewed: true)
+        guard (try? DeviceStore.load(endpoint: entry("a").login)) == nil else { throw HelperError.invalid }
         guard try storages().filter({ $0.endpoint == address }).map(\.leafSHA256) == [entry("b").leafSHA256] else { throw HelperError.invalid }
         guard try !earlierMount(), !detached() else { throw HelperError.invalid }
+    }
+}
+
+extension LocalHelpers {
+    /// Synthetic profiles only.
+    func checkForget() throws {
+        func entry(_ mark: Character, _ pin: Character = "d") -> SavedStorage {
+            SavedStorage(name: "Forget \(mark)", endpoint: "https://100.64.0.8:47831", leafSHA256: String(repeating: pin, count: 64), workspace: String(repeating: mark, count: 32))
+        }
+        let first = entry("1"), second = entry("2"), before = try storages().count
+        try saveStorage(first)
+        try saveStorage(second)
+        let device = try JSONDecoder().decode(PairedDevice.self, from: Data("{\"workspace\":\"\(first.workspace!)\",\"device\":\"fixture\",\"token\":\"fixture\"}".utf8))
+        var journal = try cache(endpoint: first.endpoint + "#a", device: device, budget: 64)
+        let change = UUID().uuidString
+        _ = try journal.stageMutation(mutationID: change, expectedRevision: 0, payload: Data("{}".utf8))
+        try journal.close()
+        do { try forgetStorage(first); throw HelperError.invalid } catch HelperError.unfinished {}
+        guard try storages().count == before + 2 else { throw HelperError.invalid }
+        journal = try cache(endpoint: first.endpoint + "#a", device: device, budget: 64)
+        _ = try journal.reconcileDefiniteNotCommitted(mutationID: change, errorCode: "EINVAL")
+        try journal.close()
+        do { try forgetStorage(entry("1", "e")); throw HelperError.invalid } catch HelperError.mountTrust {}
+        try DeviceStore.save(device, endpoint: first.login)
+        try DeviceStore.save(device, endpoint: second.login)
+        try forgetStorage(first) // the second one has the same login name
+        guard try DeviceStore.load(endpoint: second.login).workspace == device.workspace else { throw HelperError.invalid }
+        try forgetStorage(first) // already gone
+        guard try storages().map(\.id).contains(second.id), try storages().count == before + 1 else { throw HelperError.invalid }
+        // The cache and its journal stay, and the same drive can be added again.
+        journal = try cache(endpoint: first.endpoint + "#a", device: device, budget: 64)
+        guard try journal.status().endpoint == first.endpoint + "#a" else { throw HelperError.invalid }
+        try journal.close()
+        try saveStorage(first)
+        try forgetStorage(first)
+        try forgetStorage(second)
+        guard (try? DeviceStore.load(endpoint: second.login)) == nil else { throw HelperError.invalid }
+        try DeviceStore.save(device, endpoint: second.login) // a login without a profile
+        try forgetStorage(second)
+        guard (try? DeviceStore.load(endpoint: second.login)) == nil else { throw HelperError.invalid }
+        guard try storages().count == before else { throw HelperError.invalid }
+    }
+}
+
+extension DriveModel {
+    /// A test drive shown as a real one: refuse, remove, keep on failure, restore, add again.
+    func checkForgetServer() async throws {
+        let allowed = { ForgetVolume.allowed(blocked: $0, removing: $1, server: $2, typed: $3, name: "Home") }
+        func removal(held: Bool) throws -> ServerRemoval {
+            try JSONDecoder().decode(ServerRemoval.self, from: Data("{\"workspace\":\"w\",\"name\":\"Home\",\"revision\":1,\"held\":\(held),\"removed\":false}".utf8))
+        }
+        guard allowed(nil, false, nil, ""), !allowed("Unmount the drive first.", false, nil, ""), !allowed(nil, true, nil, "Home"),
+              try !allowed(nil, true, removal(held: false), "home"), try !allowed(nil, true, removal(held: true), "Home"),
+              try allowed(nil, true, removal(held: false), "Home") else { throw HelperError.invalid }
+
+        try await connect(demo: true)
+        await loadDemos()
+        guard let client = engine?.client, let workspace = client.identity?.workspace,
+              let reference = demos.first(where: { $0.workspace == workspace }) else { throw HelperError.invalid }
+        demo = false
+        guard let entry = connectedEntry else { throw HelperError.invalid }
+        try await helpers.saveStorage(entry)
+        let other = SavedStorage(name: "Other", endpoint: entry.endpoint, workspace: String(repeating: "9", count: 32))
+        func kept(_ name: String, _ action: () async throws -> Void) async throws {
+            do { try await action() } catch {
+                guard engine != nil, try await helpers.storages().contains(where: { $0.id == entry.id }), try await client.status().quota > 0 else { throw HelperError.invalid }
+                return Swift.print("PASS kept after", name)
+            }
+            Swift.print("Not refused:", name)
+            throw HelperError.invalid
+        }
+        let reviewed = try await client.removal()
+        guard reviewed.workspace == workspace, !reviewed.removed, !reviewed.held else { throw HelperError.invalid }
+        try await kept("another entry") { try await self.forget(other, removing: reviewed) }
+        mountPath = "/synthetic-display-only"
+        try await kept("a mounted drive") { try await self.forget(entry, removing: reviewed) }
+        mountPath = nil
+        bridgeStatus = "pending"
+        try await kept("a pending save") { try await self.forget(entry, removing: reviewed) }
+        bridgeStatus = "idle"
+        try await kept("another workspace") {
+            try await self.forget(entry, removing: JSONDecoder().decode(ServerRemoval.self, from: Data("{\"workspace\":\"\(other.workspace!)\",\"name\":\"\",\"revision\":0,\"held\":false,\"removed\":false}".utf8)))
+        }
+        try await edit("mkdir", name: "Kept", contents: "")
+        try await kept("an older view") { try await self.forget(entry, removing: reviewed) }
+        let current = try await client.removal()
+        try await helpers.pauseDemoServer(true)
+        do { try await forget(entry, removing: current); throw HelperError.invalid } catch HelperError.removalUnconfirmed {}
+        try await helpers.pauseDemoServer(false)
+        guard engine != nil, try await helpers.storages().contains(where: { $0.id == entry.id }) else { throw HelperError.invalid }
+        Swift.print("PASS kept without an answer from the server")
+        await helpers.forgetDemoDevice()
+        // The paused server may have received that request. Then this is the retry.
+        try await forget(entry, removing: client.removal())
+        guard engine == nil, try await !helpers.storages().contains(where: { $0.id == entry.id }) else { throw HelperError.invalid }
+        try? await connect(demo: true, resuming: reference)
+        guard engine == nil else { throw HelperError.invalid }
+        Swift.print("PASS a removed drive is not served")
+        try await helpers.disconnect()
+        try await helpers.restoreDemo(reference)
+        try await connect(demo: true, resuming: reference)
+        guard files.map(\.path) == ["/Kept"] else { throw HelperError.invalid }
+
+        // Only this Mac's connection: the server keeps the drive in service.
+        demo = false
+        try await helpers.saveStorage(entry)
+        try await forget(entry)
+        try await connect(demo: true, resuming: reference)
+        guard files.map(\.path) == ["/Kept"] else { throw HelperError.invalid }
+        try await disconnect()
     }
 }

@@ -714,6 +714,45 @@ final class DriveModel {
         demo = false
     }
 
+    /// The saved entry of the connected drive.
+    var connectedEntry: SavedStorage? {
+        guard !demo, let client = engine?.client, let workspace = client.identity?.workspace else { return nil }
+        return SavedStorage(name: driveName, endpoint: client.endpoint, leafSHA256: client.leafSHA256, workspace: workspace)
+    }
+    func forgetBlocked(_ entry: SavedStorage) -> String? {
+        if busy { return "Wait for the current operation to finish." }
+        guard engine != nil else { return nil }
+        guard connectedEntry?.id == entry.id else { return "Disconnect the current volume first." }
+        if hasMount { return "Unmount the drive first." }
+        if earlierMount { return HelperError.previous.rawValue }
+        if localFirstUnsynced || bridgeStatus != "idle" || !pending.isEmpty || journal?.dirtyBlockCount ?? 0 > 0 { return HelperError.unfinished.rawValue }
+        return blockedReason(for: .disconnect)
+    }
+    /// Forgets the connection on this Mac. With a reviewed removal, the server
+    /// must confirm first. Until then this Mac keeps everything.
+    func forget(_ entry: SavedStorage, removing reviewed: ServerRemoval? = nil) async throws {
+        guard forgetBlocked(entry) == nil else { throw HelperError.pending }
+        busy = true
+        defer { busy = false }
+        stopReconnecting()
+        if let engine {
+            guard try await !helpers.earlierMount() else { throw HelperError.previous }
+            guard try await engine.pending().isEmpty, try await engine.status().dirtyBlockCount == 0,
+                  try await helpers.bridgeState() == "idle" else { throw HelperError.unfinished }
+        }
+        if let reviewed {
+            guard let client = engine?.client, reviewed.workspace == entry.workspace else { throw DriveError.workspaceMismatch }
+            var answer: ServerRemoval?
+            do { answer = try await client.remove(reviewed) }
+            catch DriveError.server("ESTALE") { throw HelperError.removalChanged }
+            catch DriveError.unavailable { answer = try? await client.removal() } // done, but the answer got lost?
+            guard let answer, answer.removed, answer.workspace == entry.workspace else { throw HelperError.removalUnconfirmed }
+        }
+        if engine != nil { try await disconnect() }
+        try await helpers.forgetStorage(entry)
+        await loadStorage()
+    }
+
     func checkRenewal() async throws { try await helpers.checkRenewal() }
     func checkBridge(_ item: DriveEntry) async throws {
         guard let engine, let device = engine.client.identity, let preview else { throw HelperError.invalid }
@@ -975,6 +1014,13 @@ enum VolumiMain {
             let model = DriveModel()
             do {
                 try await model.checkRenewal()
+                try await model.helpers.checkForget()
+                print("PASS forget one saved drive, keep unfinished changes, add again")
+                if CommandLine.arguments.contains("--forget-only") {
+                    try await model.checkForgetServer()
+                    print("PASS remove from the server, retry, restore, forget only on this Mac")
+                    return
+                }
                 try await model.connect(demo: true)
                 guard model.state == "Connected", model.files.isEmpty else { throw HelperError.invalid }
                 try await model.sample()
@@ -1066,7 +1112,7 @@ struct VolumiApp: App {
                     NSApp.orderFrontStandardAboutPanel(options: [
                         .applicationName: AppChannel.title,
                         .credits: NSAttributedString(string: AppChannel.development ? "Development build" :
-                            "Preview channel. Recovery testing is incomplete. Keep original files elsewhere.")
+                            "Keep a separate backup of important files.")
                     ])
                 }
             }

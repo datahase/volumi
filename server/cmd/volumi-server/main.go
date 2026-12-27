@@ -29,7 +29,7 @@ import (
 	"volumi.local/server/drive"
 )
 
-const usage = "volumi {version|init|serve|status|doctor|backup --to NEW_DIR|pair create|pair revoke DEVICE} --data-dir DIR [--quota 5GiB] [--test-receipt-pages | --test-journal (fresh init only)] [--verify-stable REVISION (offline doctor)] [--listen 127.0.0.1:9443] [--parent-pid PID] [--test-tailnet-tls --test-peer IP [--test-identity NAME]] [--test-stdin-owner]"
+const usage = "volumi {version|init|serve|status|doctor|backup --to NEW_DIR|restore|pair create|pair revoke DEVICE} --data-dir DIR [--quota 5GiB] [--test-receipt-pages | --test-journal (fresh init only)] [--verify-stable REVISION (offline doctor)] [--listen 127.0.0.1:9443] [--parent-pid PID] [--test-tailnet-tls --test-peer IP [--test-identity NAME]] [--test-stdin-owner]"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -90,7 +90,7 @@ func run(args []string) error {
 		args = args[1:]
 	}
 	switch action {
-	case "init", "serve", "status", "doctor", "backup", "pair short", "pair create", "pair revoke":
+	case "init", "serve", "status", "doctor", "backup", "restore", "pair short", "pair create", "pair revoke":
 	case "pair":
 		return commandError("choose pair short, pair create or pair revoke")
 	default:
@@ -193,6 +193,9 @@ func run(args []string) error {
 		if err := initializeFormat(root, n, create); err != nil {
 			return err
 		}
+	}
+	if action == "restore" {
+		return explain(restoreDrive(root), root)
 	}
 	c, err := readConfig(root)
 	if err != nil {
@@ -430,6 +433,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.changeHold(rw, r, token)
 		return
 	}
+	if r.URL.Path == "/v1/remove" {
+		g.removeDrive(rw, r, token)
+		return
+	}
 	l := g.authorize(rw, r, token)
 	if l == nil {
 		return
@@ -526,7 +533,7 @@ func (g *gateway) authenticate(rw http.ResponseWriter, r *http.Request, token st
 		rw.WriteHeader(503)
 		return nil
 	}
-	*c, err = readConfig(g.root)
+	*c, err = loadConfig(g.root)
 	if err != nil || c.Workspace != g.workspace {
 		l.Close()
 		rw.WriteHeader(503)
@@ -534,6 +541,11 @@ func (g *gateway) authenticate(rw http.ResponseWriter, r *http.Request, token st
 	}
 	for _, digest := range c.Devices {
 		if matches(digest, token) {
+			if c.Removed != 0 && r.URL.Path != "/v1/remove" {
+				l.Close()
+				refuse(rw, r, http.StatusGone, "EREMOVED")
+				return nil
+			}
 			return l
 		}
 	}

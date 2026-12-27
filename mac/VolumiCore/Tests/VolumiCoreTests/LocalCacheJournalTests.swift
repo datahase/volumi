@@ -18,7 +18,7 @@ private func makeTempFixtureParent() throws -> String {
     let parent = try makeTempFixtureParent()
     defer { try? FileManager.default.removeItem(atPath: parent) }
     let root = parent + "/fixture-clean"
-    let cfg = CacheJournalConfig(workspaceID: "ws-synth-1", endpoint: "https://jetson.synthetic.invalid", cacheBudgetBytes: 4096)
+    let cfg = CacheJournalConfig(workspaceID: "ws-synth-1", endpoint: "https://server.synthetic.invalid", cacheBudgetBytes: 4096)
 
     let k1 = BlockKey(inodeID: 10, version: 1, offset: 0)
     let bytes1 = Data("hello-volumi-clean-range".utf8)
@@ -472,7 +472,7 @@ private func makeTempFixtureParent() throws -> String {
     defer { try? FileManager.default.removeItem(atPath: parent) }
 
     // Reject credentials embedded in endpoint URL.
-    let badCfg = CacheJournalConfig(workspaceID: "ws-sec", endpoint: "https://user:pass@jetson.invalid", cacheBudgetBytes: 1024)
+    let badCfg = CacheJournalConfig(workspaceID: "ws-sec", endpoint: "https://user:pass@server.invalid", cacheBudgetBytes: 1024)
     #expect(throws: CacheJournalError.invalidInput("invalid endpoint (must not embed credentials)")) {
         _ = try LocalCacheJournal.create(at: parent + "/bad-endpoint", config: badCfg)
     }

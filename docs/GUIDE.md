@@ -2,7 +2,7 @@
 
 For the first installation, follow the [quick start](../README.md#quick-start). This page covers everything after it.
 
-**Contents:** [Background service](#run-the-server-in-the-background) · [Commands](#commands) · [Update](#update) · [Uninstall](#uninstall) · [Limits](#limits) · [Troubleshooting](#troubleshooting) · [Downloads](#check-a-download)
+**Contents:** [Background service](#run-the-server-in-the-background) · [Commands](#commands) · [Remove a volume](#remove-a-volume) · [Update](#update) · [Uninstall](#uninstall) · [Limits](#limits) · [Troubleshooting](#troubleshooting) · [Downloads](#check-a-download)
 
 ## Run the server in the background
 
@@ -38,8 +38,23 @@ volumi pair short --data-dir FOLDER
 | `volumi status --data-dir FOLDER` | Show the space used and the paired Macs |
 | `volumi doctor --data-dir FOLDER` | Check a stopped drive |
 | `volumi backup --data-dir FOLDER --to NEW_FOLDER` | Copy a stopped drive to a new folder |
+| `volumi restore --data-dir FOLDER` | Bring back a volume that was removed in the Mac app |
 | `volumi version` | Show the version |
 | `volumi help` | Show help |
+
+## Remove a volume
+
+In the Mac app, right-click the volume in the sidebar, or use the button next to it, and choose **Forget Volume**. Unmount the drive first.
+
+This removes the connection and its saved login from this Mac. Your files stay on the server, and you can pair again at any time. The server still lists this Mac until you run `volumi pair revoke`. Volumi refuses while changes are still waiting to reach the server.
+
+**Also remove this volume from the server** is off by default and works while you are connected. The server then stops offering the volume to every Mac. It does not delete your files: they stay in the storage folder, and still use space there. To bring the volume back, stop its server and run:
+
+```sh
+volumi restore --data-dir FOLDER
+```
+
+If you use the background service, run `volumi service stop` before it and `volumi service start` after it. Then pair the Mac again.
 
 ## Update
 

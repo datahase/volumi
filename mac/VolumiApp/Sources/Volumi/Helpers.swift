@@ -21,6 +21,9 @@ enum HelperError: String, LocalizedError {
     case unsent = "The server did not confirm your changes. They are still saved on this Mac. Check the connection and try again."
     case partly = "Some changes reached the server. The rest are still saved on this Mac. Choose Finish Syncing again."
     case renewal = "This connection has unfinished changes for the old certificate. Restore the previous certificate on the server and finish them first."
+    case unfinished = "This volume has changes that are not on the server yet. Connect to it and finish them first."
+    case removalUnconfirmed = "The server did not confirm the removal. This Mac keeps the connection. Check the server, then try again."
+    case removalChanged = "The volume changed while you were reviewing it. Check the details and try again."
     case keychain = "Volumi could not access the saved device in Keychain."
     case localNetwork = "No answer from this address. Check the server and the address. If macOS asked about your local network, or you did not allow it, turn on Volumi in System Settings > Privacy & Security > Local Network and connect again."
     case location = "Volumi couldn't verify its private storage folder. Use the installed app or the original development bundle."
@@ -69,6 +72,11 @@ enum DeviceStore {
         guard SecItemCopyMatching(attributes as CFDictionary, &value) == errSecSuccess,
               let data = value as? Data else { throw HelperError.keychain }
         return try JSONDecoder().decode(PairedDevice.self, from: data)
+    }
+
+    static func delete(endpoint: String) throws {
+        let status = SecItemDelete(query(endpoint) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw HelperError.keychain }
     }
 }
 
@@ -473,6 +481,15 @@ actor LocalHelpers {
             if child.isRunning { child.terminate() }
             throw error
         }
+    }
+
+    /// A removed drive cannot revoke its device. Restoring it clears all devices.
+    func forgetDemoDevice() { activeDemoDevice = nil }
+    /// Runs the bundled server's restore on one test drive, after its server stopped.
+    func restoreDemo(_ reference: DemoReference) throws {
+        let folder = try stateDirectory().appendingPathComponent("demo-" + reference.id.uuidString)
+        let (process, _) = try start(helper("volumi-server"), ["restore", "--data-dir", folder.path])
+        try wait(process)
     }
 
     func rememberDemoDevice(_ device: PairedDevice) throws {
@@ -1025,6 +1042,8 @@ struct SavedStorage: Codable, Identifiable, Sendable {
     var workspace: String?
     var reconnect: Bool?
     var id: String { endpoint + "#" + (workspace ?? "") }
+    /// The Keychain account, the same as VolumiRemoteClient.cacheEndpoint.
+    var login: String { endpoint + (leafSHA256.map { "#leaf-sha256=" + $0 } ?? "") }
 }
 
 extension LocalHelpers {
@@ -1060,6 +1079,29 @@ extension LocalHelpers {
         let bytes = try JSONEncoder().encode(entry)
         guard bytes.count <= 2048 else { throw HelperError.invalid }
         try bytes.write(to:url,options:.atomic)
+        // The login for a replaced certificate is never used again.
+        if let prior = existing.first(where: { $0.id == entry.id }), prior.login != entry.login,
+           !existing.contains(where: { $0.id != entry.id && $0.login == prior.login }) { try DeviceStore.delete(endpoint: prior.login) }
+    }
+
+    /// Removes the address, name and login on this Mac. Cached files and journals stay,
+    /// so nothing that was saved here is lost and pairing again reuses them.
+    func forgetStorage(_ entry: SavedStorage) throws {
+        guard mounted == nil, try !earlierMount() else { throw HelperError.previous }
+        if let workspace = entry.workspace {
+            guard try ownedDevice(workspace) == nil else { throw HelperError.unfinished }
+            do { try requireRenewable(workspace) } catch HelperError.renewal { throw HelperError.unfinished }
+        }
+        let all = try storages()
+        // Also without a profile, because its login can be saved when the profile was not.
+        if let current = all.first(where: { $0.id == entry.id }), current.leafSHA256 != entry.leafSHA256 { throw HelperError.mountTrust }
+        if !all.contains(where: { $0.id != entry.id && $0.login == entry.login }) { try DeviceStore.delete(endpoint: entry.login) }
+        // The older file name can belong to another drive at the same address.
+        for url in try Set([profile(entry.id), profile(entry.endpoint)]) where FileManager.default.fileExists(atPath: url.path) {
+            if try JSONDecoder().decode(SavedStorage.self, from: Data(contentsOf: url)).id == entry.id {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     func storages() throws -> [SavedStorage] {

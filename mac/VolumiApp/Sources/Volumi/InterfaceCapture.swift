@@ -154,7 +154,7 @@ enum InterfaceCapture {
         // presentation without changing the development bundle identity.
         let original = model.demo
         model.demo = false
-        model.driveName = "Jetson"
+        model.driveName = "Home storage"
         defer { model.demo = original }
         for action in [DriveAction.mount, .finder, .unmount, .disconnect] {
           guard NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil) != nil,
@@ -363,7 +363,7 @@ enum InterfaceCapture {
         guard !window.isVisible, !window.isKeyWindow, let toolbar = window.toolbar else { throw HelperError.invalid }
         let targets = model.hasMount ? ["refresh", "finder", "unmount"] : ["refresh", "mount", "disconnect"]
         var frames: [NSRect] = []
-        for name in targets + ["browserView", "new", "search"] {
+        for name in targets + ["browserView", "new", "search", "toolbarSettings"] {
           guard let marker = ClickCheck.find(name, in: canvas), !marker.isHiddenOrHasHiddenAncestor else {
             print("Missing offscreen target", name, toolbar.items.map(\.label))
             throw HelperError.invalid
@@ -522,7 +522,58 @@ extension InterfaceCapture {
     let guide = try await spoken(SetupHelp()).map(\.text)
     check(["no Full Disk Access, no Accessibility access and no administrator password", "Privacy & Security > Local Network",
            "Volumi can't see this setting", "only if you turn on Save this login in Keychain", "usually don't need this", "Done"].allSatisfy { has(notes, $0) }
-          && has(guide, "Permissions on this Mac"), "permission guidance is complete and spoken")
+          , "permission guidance is complete and spoken")
+    check(guide.filter { $0.hasPrefix("Step ") }.count == 5 && ["Setup Guide", "Close", "Next", "Connect both computers."].allSatisfy { has(guide, $0) }, "the Setup Guide speaks its steps")
+    for step in [SetupHelp.Step.install, .create] {
+      let says = try await spoken(SetupHelp(step: step)).map(\.text)
+      for item in ServerSetup.commands where (item.id == "copySetup") == (step == .create) {
+        check(says.contains(item.command) && says.contains("Copy: " + item.title), "copyable command " + item.command)
+        let board = NSPasteboard.general, kept = board.string(forType: .string)
+        defer { board.clearContents(); if let kept { board.setString(kept, forType: .string) } }
+        _ = try await spoken(SetupHelp(step: step), press: "Copy: " + item.title)
+        check(board.string(forType: .string) == item.command, "exact text copied for " + item.title)
+      }
+    }
+    let kind = SavedStorage(name: "Home storage", endpoint: "https://100.64.0.9:47831", leafSHA256: String(repeating: "a", count: 64), workspace: String(repeating: "b", count: 32))
+    let forget = try await spoken(ForgetVolume(model: DriveModel(), entry: kind))
+    check(["Files remain on the server", "Also remove this volume from the server", "Connect to this volume first", "Cancel", "Forget Volume"].allSatisfy { has(forget.map(\.text), $0) }
+          && !has(forget.map(\.text), "Type the volume name"), "forgetting starts with this Mac only")
+    let idle = DriveModel()
+    try await idle.helpers.saveStorage(kind)
+    let list = try await spoken(Dashboard(model: idle, captureInstalled: true)).map(\.text)
+    check(has(list, "Forget Home storage…") && list.filter { $0 == "Add Storage" }.count == 2 && !has(list, "Show Setup Kit"), "saved row, forget action and two Add Storage buttons")
+    do {
+      var chosen = 0
+      let host = NSHostingView(rootView: SidebarAction(title: "Row", symbol: "", menu: ("Forget Volume…", { chosen += 1 })) {})
+      host.frame.size = NSSize(width: 200, height: 30)
+      host.layoutSubtreeIfNeeded()
+      func row(_ view: NSView) -> NSButton? { view as? SidebarAction.Row ?? view.subviews.lazy.compactMap(row).first }
+      let menu = row(host)?.menu
+      check(menu?.items.map(\.title) == ["Forget Volume…"], "right-click menu of a saved row")
+      menu?.performActionForItem(at: 0)
+      check(chosen == 1, "right-click menu opens the confirmation once")
+    }
+    @MainActor func picture(_ name: String, _ view: some View, dark: Bool, accessible: Bool = false) async throws {
+      let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light))
+      host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      host.frame.size = host.fittingSize
+      let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = host
+      defer { window.contentView = nil; window.close() }
+      try await Task.sleep(for: .milliseconds(250))
+      guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw HelperError.invalid }
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      try bitmap.representation(using: .png, properties: [:])?
+        .write(to: output.appendingPathComponent(name + (dark ? "-dark.png" : "-light.png")), options: .withoutOverwriting)
+      print("Picture", name, dark, host.frame.size)
+    }
+    for dark in [false, true] {
+      for step in SetupHelp.Step.allCases { try await picture("guide-\(step.rawValue + 1)", SetupHelp(step: step), dark: dark) }
+      try await picture("forget", ForgetVolume(model: DriveModel(), entry: kind), dark: dark)
+      if let entry = model.connectedEntry { try await picture("forget-server", ForgetVolume(model: model, entry: entry, alsoRemove: true), dark: dark) }
+      try await picture("saved-narrow", Dashboard(model: idle, captureInstalled: true).frame(width: 820, height: 530), dark: dark)
+    }
     check(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") as? String != nil
           && HelperError.localNetwork.rawValue.contains("Local Network")
           && Discovery.mayNeedLocalNetwork("https://192.168.1.10:9443") && !Discovery.mayNeedLocalNetwork("https://100.64.0.2:47831"),
@@ -636,7 +687,7 @@ extension InterfaceCapture {
       guard model.revision == 1, model.files.first?.path == "/Background" else { throw HelperError.invalid }
       print("PASS hidden browser closed, connection retained, background revision observed")
       model.demo = false
-      model.driveName = "Jetson"
+      model.driveName = "Home storage"
       if CommandLine.arguments.contains("--warnings-only") {
         try await warningReview(model, output: output)
         try await model.disconnect()

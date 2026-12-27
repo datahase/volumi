@@ -198,13 +198,13 @@ extension View {
             guard model.welcome else { throw HelperError.invalid }
             try await click("setup",in:window)
             guard let help=window.attachedSheet else { throw HelperError.invalid }
-            try await click("setupDone",in:help)
+            try await click("setupClose",in:help)
             try await click("later",in:window)
             await model.loadStorage()
             guard !model.welcome,model.saved.isEmpty else {throw HelperError.invalid}
             print("PASS fresh welcome, setup guide, skip and profile reload")
             var failed = false
-            for source in ["sidebar","empty","toolbar","sidebar"] {
+            for source in ["sidebar","empty","sidebar"] {
                 try await click(source, in: window, fraction: source == "sidebar" ? 0.90 : 0.5)
                 guard let sheet = window.attachedSheet else {
                     print("FAIL no attached sheet", source)

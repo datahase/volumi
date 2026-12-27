@@ -28,6 +28,7 @@ public enum DriveError: Error, Sendable, Equatable, LocalizedError {
             case "ENOTEMPTY": "This folder is not empty."
             case "EACCES", "EPERM": "You do not have permission to change this item."
             case "EINVAL": "This name or change is not supported."
+            case "EREMOVED", "HTTP_410": "This volume was removed from the server. Its files are still in the storage folder there. To use it again, run volumi restore on the server, then pair this Mac again."
             default: "Server returned \(code)."
             }
         }
@@ -36,6 +37,12 @@ public enum DriveError: Error, Sendable, Equatable, LocalizedError {
 
 public struct PairedDevice: Codable, Sendable {
     public let workspace, device, token: String
+}
+
+public struct ServerRemoval: Decodable, Sendable, Equatable {
+    public let workspace, name: String
+    public let revision: UInt64
+    public let held, removed: Bool
 }
 
 public struct DriveStatus: Decodable, Sendable, Equatable {
@@ -327,6 +334,13 @@ public final class VolumiRemoteClient: Sendable {
     public func watch(after revision: UInt64, timeoutMs: Int = 3000) async throws -> DriveStatus {
         guard (1...4000).contains(timeoutMs) else { throw DriveError.invalidResponse }
         return try await request("watch", query: ["revision": String(revision), "timeoutMs": String(timeoutMs)])
+    }
+    /// What the server would take out of service. Changes nothing.
+    public func removal() async throws -> ServerRemoval { try await request("remove") }
+    /// Takes exactly the reviewed drive out of service. The server keeps its files.
+    public func remove(_ reviewed: ServerRemoval) async throws -> ServerRemoval {
+        struct Request: Encodable { let workspace: String; let revision: UInt64 }
+        return try await request("remove", body: JSONEncoder().encode(Request(workspace: reviewed.workspace, revision: reviewed.revision)))
     }
     public func list(_ path: String = "/") async throws -> DirectoryPage {
         try await request("list", query: ["path": path])

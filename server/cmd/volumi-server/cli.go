@@ -22,6 +22,7 @@ Your drive
   backup --data-dir DIR --to NEW
                                Copy a stopped drive to a new folder and check
                                the copy. To go back, use the backup as DIR
+  restore --data-dir DIR       Bring back a drive that was removed in the Mac app
   pair short --data-dir DIR    New code for the Mac, valid for two minutes
   pair revoke DEVICE --data-dir DIR
                                Remove a paired Mac. status lists the devices
@@ -45,6 +46,8 @@ func commandError(format string, args ...any) error {
 // explain replaces system errors that do not say what to do next.
 func explain(err error, root string) error {
 	switch {
+	case errors.Is(err, errRemoved):
+		return fmt.Errorf("%w. To use it again, run %s restore --data-dir %s", err, self(), guidedQuote(root))
 	case errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("no Volumi drive in %q. Check --data-dir, or run %s setup to create a drive", root, self())
 	case errors.Is(err, fs.ErrPermission):

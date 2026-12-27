@@ -101,17 +101,15 @@ struct Dashboard: View {
     }
     .sheet(isPresented: $adding, onDismiss: { pairCode = "" }) { pairing }
     .sheet(isPresented: $testing) { tests }
-    .onChange(of: adding || testing || setup, initial: true) { _, open in
+    .sheet(item: $forgetting) { ForgetVolume(model: model, entry: $0) }
+    .onChange(of: adding || testing || setup || forgetting != nil, initial: true) { _, open in
       if open { model.stopReconnecting() } else { model.startReconnecting() }
     }
     .disabled(model.busy)
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
         if model.busy { ProgressView().controlSize(.small) }
-        if model.engine == nil {
-          Button("Add Storage", systemImage: "plus") { prepare() }
-            .help("Add Storage").clickTarget("toolbar")
-        } else {
+        if model.engine != nil {
           Button("Refresh", systemImage: "arrow.clockwise") {
             model.perform { try await model.refresh() }
           }.keyboardShortcut("r").help("Refresh").clickTarget("refresh").disabled(model.busy)
@@ -120,6 +118,8 @@ struct Dashboard: View {
           DriveActionButton(model: model, action: model.hasMount ? .unmount : .disconnect)
             .labelStyle(.iconOnly)
         }
+        SettingsLink { Label("Settings", systemImage: "gearshape") }
+          .labelStyle(.iconOnly).help("Settings").clickTarget("toolbarSettings")
       }
     }
     .confirmationDialog("How should this test drive open?", isPresented: $developerConfirmation) {
@@ -270,6 +270,7 @@ struct Dashboard: View {
   @FocusState private var addressFocused: Bool
   @State private var adding = false
   @State private var testing = false
+  @State private var forgetting: SavedStorage?
   @State private var advanced = false
   @State private var testingExpanded = false
   @State private var draftName = "My Drive"
@@ -324,14 +325,14 @@ struct Dashboard: View {
       }.controlSize(.regular).buttonStyle(PortalAction()).clickTarget("empty").padding(.top, 22)
       if model.welcome {
         HStack(spacing: 20) {
-          Button("Set up a server") { setup = true }.clickTarget("setup")
+          Button("Setup Guide") { setup = true }.clickTarget("setup")
           Button("Permissions") { permissions = true }.clickTarget("permissions")
             .sheet(isPresented: $permissions) { PermissionHelp() }
           Button("Set Up Later") { model.perform { try await model.skipIntro() } }.clickTarget("later")
         }.buttonStyle(.link).padding(.top, 16)
       }
       if model.welcome {
-        Text("Preview release. Recovery after an interruption is unverified. Keep separate copies.")
+        Text("Keep a separate backup of important files.")
           .font(.callout).foregroundStyle(.secondary).padding(.top, 14)
       }
       Spacer()
@@ -438,23 +439,16 @@ struct Dashboard: View {
       }
     }
   }
-  private var setupKit: URL? {
-    guard let kit = Bundle.main.resourceURL?.appendingPathComponent("Volumi Server Setup", isDirectory: true),
-          let info = try? kit.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-          info.isDirectory == true, info.isSymbolicLink != true else { return nil }
-    return kit
-  }
-
   private func connectionHelp(_ host: Discovery.Host) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       Label(host.name, systemImage: "exclamationmark.triangle")
         .font(.headline).accessibilityAddTraits(.isHeader)
       Text(host.id).font(.callout.monospaced()).textSelection(.enabled)
-      Text("Check that Volumi Server is running on port 47831 and allows this Mac. If it isn’t installed, open the setup guide.")
+      Text("Check that Volumi Server is running on port 47831 and allows this Mac. If it isn’t installed, set it up first.")
         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 12) {
         Button("Check Again") { checkHost(host) }.clickTarget("checkAgain")
-        Button("Set Up Volumi Server") { pairHelp = true }
+        Button("Open Setup Guide") { pairHelp = true }
           .buttonStyle(PortalAction()).clickTarget("serverSetup")
       }
     }
@@ -549,11 +543,6 @@ struct Dashboard: View {
       HStack {
         Text("Choose a server to connect this Mac.").foregroundStyle(.secondary)
         Spacer()
-        if let kit = setupKit {
-          Button("Show Setup Kit") { NSWorkspace.shared.activateFileViewerSelecting([kit]) }
-            .buttonStyle(.link).clickTarget("setupKit")
-            .help("Reveal the Volumi Server Setup folder in Finder")
-        }
         Button("Setup Guide") { pairHelp = true }.buttonStyle(.link).clickTarget("guide")
       }.sheet(isPresented: $pairHelp) { SetupHelp() }
       privateServers
@@ -699,8 +688,6 @@ struct Dashboard: View {
         DriveMark(size: 38, increasedContrast: true)
         Text("Volumi").font(.title2.weight(.semibold)).fixedSize()
         Spacer(minLength: 2)
-        SettingsLink { Image(systemName: "gearshape").frame(width: 26, height: 26) }
-          .buttonStyle(.plain).help("Settings").accessibilityLabel("Settings")
         if AppChannel.development && !captureInstalled {
           Text("DEV").font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 3)
             .foregroundStyle(.white).background(DriveTheme.rustInk, in: Capsule())
@@ -716,8 +703,13 @@ struct Dashboard: View {
           ScrollView {
             VStack(spacing: 2) {
               ForEach(model.saved) { entry in
-                sidebarAction(entry.name, "externaldrive") { prepare(entry) }
-                  .help("Reconnect to " + entry.endpoint).clickTarget("saved")
+                HStack(spacing: 4) {
+                  SidebarAction(title: entry.name, symbol: "externaldrive",
+                                menu: ("Forget Volume…", { forgetting = entry })) { prepare(entry) }
+                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                    .help("Reconnect to " + entry.endpoint).clickTarget("saved")
+                  ForgetButton(name: entry.name) { forgetting = entry }
+                }
               }
             }
           }.frame(height: min(3, CGFloat(model.saved.count)) * 32)
@@ -753,6 +745,13 @@ struct Dashboard: View {
               Capsule().fill(DriveTheme.accent).frame(width: 4, height: 24)
             }
         }.buttonStyle(.plain).help("Go to the top of this volume")
+          .contextMenu { if let entry = model.connectedEntry { Button("Forget Volume…") { forgetting = entry } } }
+        if let entry = model.connectedEntry {
+          HStack {
+            Spacer()
+            ForgetButton(name: entry.name, labeled: true) { forgetting = entry }
+          }.padding(.top, -8)
+        }
         Text(model.transferSummary).font(.callout).lineLimit(3).help(model.transferSummary).foregroundStyle(DriveTheme.paper.opacity(0.86))
         if model.remote == nil {
           Button("Reconnect") { model.perform { try await model.refresh() } }

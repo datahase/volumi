@@ -58,6 +58,8 @@ The server enforces the size limit. It refuses new files a little before the dri
 
 ## Backup
 
+A volume removed in the Mac app is only marked as out of service in the server's settings file. Its files are not deleted or moved, and `volumi restore` takes the mark away and asks the Mac to pair again.
+
 `volumi backup` copies a stopped drive to a new folder and checks the copy. The copy is a drive of its own, so the Mac pairs with it again.
 
 ## Experimental code

@@ -36,6 +36,8 @@ type config struct {
 	Short         *shortPair `json:",omitempty"`
 	ShortSeal     string     `json:",omitempty"`
 	ShortAttempts []int64    `json:",omitempty"`
+	// Format 3 is mandatory while removed, for the same reason.
+	Removed int64 `json:",omitempty"`
 }
 
 var errDenied = errors.New("invalid or expired pairing")
@@ -203,7 +205,16 @@ func initializeFormat(root string, quota int64, create func(string, int64) (*dri
 	return syncDir(filepath.Dir(root))
 }
 
+// readConfig is for every use of a drive in service.
 func readConfig(root string) (config, error) {
+	c, err := loadConfig(root)
+	if err == nil && c.Removed != 0 {
+		err = errRemoved
+	}
+	return c, err
+}
+
+func loadConfig(root string) (config, error) {
 	var c config
 	if err := directory(root); err != nil {
 		return c, err
@@ -211,7 +222,8 @@ func readConfig(root string) (config, error) {
 	if err := readJSON(root, "server.json", &c); err != nil {
 		return c, err
 	}
-	if !(c.Format == 1 && c.HoldHash == "" || c.Format == 2 && validHex(c.HoldHash, 64)) ||
+	if !(c.Format == 1 && c.HoldHash == "" || c.Format == 2 && validHex(c.HoldHash, 64) || c.Format == 3 && c.HoldHash == "") ||
+		(c.Format == 3) != (c.Removed > 0) || c.Removed < 0 ||
 		!validHex(c.Workspace, 32) || c.Quota <= 0 || c.Quota > 1<<50 ||
 		!validShortState(c) || c.Devices == nil || len(c.Devices) > maxDevices || (c.CodeHash != "" && !validHex(c.CodeHash, 64)) {
 		return c, errUnsafe

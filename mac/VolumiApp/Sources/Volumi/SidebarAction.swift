@@ -5,13 +5,16 @@ struct SidebarAction: NSViewRepresentable {
     let title: String
     let symbol: String
     var bordered = false
+    var menu: (title: String, action: () -> Void)?
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
     final class Row: NSButton {
         var perform: (() -> Void)?
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        var choose: (() -> Void)?
         @objc func invoke() { perform?() }
+        @objc func invokeMenu() { choose?() }
     }
 
     func makeNSView(context: Context) -> Row {
@@ -39,6 +42,12 @@ struct SidebarAction: NSViewRepresentable {
         button.setAccessibilityLabel(title)
         button.perform = action
         button.isEnabled = enabled
+        button.choose = menu?.action
+        guard let menu else { return button.menu = nil }
+        if button.menu?.items.first?.title != menu.title {
+            button.menu = NSMenu()
+            button.menu?.addItem(withTitle: menu.title, action: #selector(Row.invokeMenu), keyEquivalent: "").target = button
+        }
     }
 }
 

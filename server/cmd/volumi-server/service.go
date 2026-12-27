@@ -117,6 +117,9 @@ func (s serviceSpec) store() (config, error) {
 	if e == nil && s.Workspace != "" && c.Workspace != s.Workspace {
 		return c, errUnsafe
 	}
+	if errors.Is(e, errRemoved) {
+		e = explain(e, real)
+	}
 	return c, e
 }
 func buildRecord(s serviceSpec) (serviceRecord, error) {
@@ -363,14 +366,20 @@ func (f serviceFiles) rollback() (serviceRecord, error) {
 	return old, publish(f.dir(), "private.json", old)
 }
 func (f serviceFiles) run(r serviceRecord) error {
+	c, e := r.Spec.store()
+	if errors.Is(e, errRemoved) {
+		// systemd restarts a failed service without end. This is a clean stop,
+		// also when the certificate or the network has a problem too.
+		fmt.Fprintln(os.Stderr, "volumi:", e)
+		return nil
+	}
+	if e != nil {
+		return e
+	}
 	if _, _, e := r.tlsSession(); e != nil {
 		return e
 	}
 	if e := r.Spec.network(guidedNetwork, false); e != nil {
-		return e
-	}
-	c, e := r.Spec.store()
-	if e != nil {
 		return e
 	}
 	owner, e := lock(r.Spec.Root, "owner.lock", syscall.LOCK_EX|syscall.LOCK_NB)
@@ -513,8 +522,15 @@ func serviceCommand(args []string) error {
 		return serviceManager("journalctl", "-n", "60", "-u", unitName)
 	case "status":
 		fmt.Print(r.describe(time.Now()))
+		if _, e := r.Spec.store(); errors.Is(e, errRemoved) {
+			fmt.Println(e)
+		}
 		return serviceManager("systemctl", "status", unitName)
 	case "start", "enable", "disable", "stop":
+		// The service would stop at once without a word in this terminal.
+		if _, e := r.Spec.store(); action == "start" && errors.Is(e, errRemoved) {
+			return e
+		}
 		return serviceManager("systemctl", action, unitName)
 	}
 	return errors.New(serviceUsage)

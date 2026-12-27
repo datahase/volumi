@@ -691,8 +691,14 @@ enum InteractionReview {
         try await ClickCheck.click("setup", in: window)
         guard let guide = window.attachedSheet else { throw Failure(check: "Setup Guide") }
         try capture(guide, "setup-guide", in: output)
-        try await ClickCheck.click("setupDone", in: guide)
-        try require(window.attachedSheet == nil && model.engine == nil && model.welcome, "Setup Guide and Done")
+        for step in 2...5 {
+            try await ClickCheck.click("setupNext", in: guide)
+            try capture(guide, "setup-guide-\(step)", in: output)
+        }
+        try await ClickCheck.click("step2", in: guide)
+        try await ClickCheck.click("setupBack", in: guide)
+        try await ClickCheck.click("setupClose", in: guide)
+        try require(window.attachedSheet == nil && model.engine == nil && model.welcome, "Setup Guide steps and Close")
         var failures: [String] = []
         func record(_ passed: Bool, _ name: String) {
             print(passed ? "PASS" : "FAIL", name)

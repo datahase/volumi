@@ -38,11 +38,11 @@ func TestIdentityExplicit(t *testing.T) {
 		}
 	}
 	for _, addr := range []string{"100.64.0.2:0", "100.64.0.3:47831", "127.0.0.1:47831", ":47831"} {
-		if s.setIdentity("Jetson", addr) == nil {
+		if s.setIdentity("Server", addr) == nil {
 			t.Fatal("wrong address", addr)
 		}
 	}
-	for _, name := range []string{"A", "Jetson.dev-10", "Home storage 1", strings.Repeat("a", 63)} {
+	for _, name := range []string{"A", "Server.dev-10", "Home storage 1", strings.Repeat("a", 63)} {
 		if s.setIdentity(name, identityAddress) != nil || s.identityName != name {
 			t.Fatal("valid name refused", name)
 		}
@@ -67,7 +67,7 @@ func TestIdentityProbeRequiresTargetPeerAndNonce(t *testing.T) {
 	if probe("GET", identityRoute, identityPeer, "", state) != 401 {
 		t.Fatal("enabled by default")
 	}
-	g.identity = &pilotIdentity{peer: netip.MustParseAddr(identityPeer), name: "Jetson", leafSHA256: strings.Repeat("0", 64)}
+	g.identity = &pilotIdentity{peer: netip.MustParseAddr(identityPeer), name: "Server", leafSHA256: strings.Repeat("0", 64)}
 	if probe("GET", identityRoute, identityPeer, "", nil) != 403 ||
 		probe("GET", identityRoute, identityPeer, "", &tls.ConnectionState{HandshakeComplete: true, Version: tls.VersionTLS12}) != 403 ||
 		probe("GET", identityRoute, "100.65.2.4", "", state) != 403 ||
@@ -99,7 +99,7 @@ func TestIdentityPinnedPairingOverPipe(t *testing.T) {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
-	g.identity = &pilotIdentity{peer: netip.MustParseAddr(identityPeer), name: "Private Jetson", leafSHA256: hash(string(der))}
+	g.identity = &pilotIdentity{peer: netip.MustParseAddr(identityPeer), name: "Private Server", leafSHA256: hash(string(der))}
 	probe := func(available bool) {
 		t.Helper()
 		a, b := net.Pipe()
@@ -156,7 +156,7 @@ func TestIdentityPinnedPairingOverPipe(t *testing.T) {
 			t.Fatal(err)
 		}
 		var result map[string]any
-		want := map[string]any{"service": "volumi", "version": float64(1), "name": "Private Jetson", "leafSHA256": pin, "nonce": identityNonce, "workspace": c.Workspace, "pairingAvailable": available}
+		want := map[string]any{"service": "volumi", "version": float64(1), "name": "Private Server", "leafSHA256": pin, "nonce": identityNonce, "workspace": c.Workspace, "pairingAvailable": available}
 		if json.Unmarshal(raw, &result) != nil || !reflect.DeepEqual(result, want) {
 			t.Fatal("identity fields invalid")
 		}

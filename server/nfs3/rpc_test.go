@@ -269,7 +269,7 @@ func TestSingleExportGrant(t *testing.T) {
 
 func TestNamedExportLimits(t *testing.T) {
 	fn := func(context.Context, uint32, []byte) []byte { return nil }
-	for _, name := range []string{"Jetson", "My Drive", "Work_2-1.0", "Projet été", strings.Repeat("𐐀", 60)} {
+	for _, name := range []string{"Server", "My Drive", "Work_2-1.0", "Projet été", strings.Repeat("𐐀", 60)} {
 		if _, err := NewRPC(rpcExport+"/"+name, 501, []byte("root"), fn); err != nil {
 			t.Fatal("valid name", err)
 		}
@@ -279,7 +279,7 @@ func TestNamedExportLimits(t *testing.T) {
 			t.Fatalf("accepted invalid name %q", name)
 		}
 	}
-	for _, path := range []string{rpcExport + "Jetson", rpcExport[:64] + "/Jetson", strings.ToUpper(rpcExport) + "/Jetson", rpcExport + "0/Jetson"} {
+	for _, path := range []string{rpcExport + "Server", rpcExport[:64] + "/Server", strings.ToUpper(rpcExport) + "/Server", rpcExport + "0/Server"} {
 		if _, err := NewRPC(path, 501, []byte("root"), fn); err == nil {
 			t.Fatal("invalid capability accepted")
 		}
@@ -287,7 +287,7 @@ func TestNamedExportLimits(t *testing.T) {
 }
 
 func TestNamedExportGrant(t *testing.T) {
-	name := rpcExport + "/Jetson"
+	name := rpcExport + "/Server"
 	s, err := NewRPC(name, 501, []byte("root"), func(context.Context, uint32, []byte) []byte { return rpcWords(0) })
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +300,7 @@ func TestNamedExportGrant(t *testing.T) {
 			t.Fatal(id, err)
 		}
 	}
-	for i, bad := range []string{rpcExport, rpcExport + "/jetson", rpcExport + "/Jetson/", rpcExport + "/Other", rpcExport + "/Jetson/..", rpcExport[:64] + "b/Jetson", "/Jetson"} {
+	for i, bad := range []string{rpcExport, rpcExport + "/server", rpcExport + "/Server/", rpcExport + "/Other", rpcExport + "/Server/..", rpcExport[:64] + "b/Server", "/Server"} {
 		id := uint32(10 + i)
 		exchange(first, id, 1, bad, rpcWords(id, 1, 0, 0, 0, 0, 13))
 	}
